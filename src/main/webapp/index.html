@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Product Management (Axios)</title>
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: #f4f5f7;
+            color: #172b4d;
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+        }
+        .management-section {
+            background-color: #ffffff;
+            border-radius: 8px;
+            padding: 20px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.12), 0 1px 2px rgba(0,0,0,0.24);
+        }
+        .full-width {
+            grid-column: 1 / -1;
+        }
+        h2 {
+            border-bottom: 2px solid #0052cc;
+            padding-bottom: 10px;
+            color: #0052cc;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+        }
+        th, td {
+            border: 1px solid #dfe1e6;
+            padding: 10px;
+            text-align: left;
+        }
+        th {
+            background-color: #f4f5f7;
+        }
+        form {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        input, select, .form-control {
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            font-size: 1em;
+            width: calc(100% - 22px);
+        }
+        button {
+            padding: 10px 15px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 1em;
+            font-weight: bold;
+            transition: background-color 0.2s;
+        }
+        .btn-add {
+            background-color: #0052cc;
+            color: white;
+        }
+        .btn-add:hover {
+            background-color: #0065ff;
+        }
+        .btn-edit {
+            background-color: #ffab00;
+            color: #172b4d;
+        }
+        .btn-delete {
+            background-color: #de350b;
+            color: white;
+        }
+        .actions {
+            display: flex;
+            gap: 5px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="management-section">
+        <h2>Product Types</h2>
+        <form id="type-form">
+            <input type="hidden" id="type-id">
+            <input type="text" id="type-name" placeholder="Enter product type name" required class="form-control">
+            <button type="submit" class="btn-add">Add Type</button>
+        </form>
+        <table id="types-table">
+            <thead> <tr> <th>ID</th> <th>Name</th> <th>Actions</th> </tr> </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+
+    <div class="management-section">
+        <h2>Product Statuses</h2>
+        <form id="status-form">
+            <input type="hidden" id="status-id">
+            <input type="text" id="status-name" placeholder="Enter product status name" required class="form-control">
+            <button type="submit" class="btn-add">Add Status</button>
+        </form>
+        <table id="statuses-table">
+            <thead> <tr> <th>ID</th> <th>Name</th> <th>Actions</th> </tr> </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+
+    <div class="management-section full-width">
+        <h2>Products</h2>
+        <form id="product-form">
+            <input type="hidden" id="product-id">
+            <input type="text" id="product-name" placeholder="Product name" required class="form-control">
+            <input type="number" id="product-price" placeholder="Product price" step="any" required class="form-control">
+            <select id="product-status-select" required class="form-control"></select>
+            <select id="product-type-select" required class="form-control"></select>
+            <button type="submit" class="btn-add">Add Product</button>
+        </form>
+        <table id="products-table">
+            <thead> <tr> <th>ID</th> <th>Name</th> <th>Price</th> <th>Status</th> <th>Type</th> <th>Actions</th> </tr> </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    // ================== API Helper (AXIOS bilan) ==================
+    const api = axios.create({
+        baseURL: 'http://localhost:8080/JavaJerseyRest_war_exploded/api'
+    });
+
+    async function apiRequest(endpoint, method = 'GET', data = null) {
+        try {
+            const response = await api({
+                method,
+                url: endpoint,
+                data
+            });
+            // Axios javobni to'g'ridan-to'g'ri `data` propertysi ichida beradi
+            return response.data;
+        } catch (error) {
+            console.error(`API request failed: ${method} ${error.config.url}`, error);
+
+            // Serverdan kelgan xatolik xabarini ko'rsatish
+            if (error.response) {
+                // Agar serverdan kelgan javob JSON bo'lsa va unda 'message' maydoni bo'lsa
+                const errorMessage = error.response.data?.message || `Server error: ${error.response.status}`;
+                alert(`Error: ${errorMessage}`);
+            } else if (error.request) {
+                // So'rov yuborilgan lekin javob kelmagan
+                alert('Error: No response from server. Please check your connection and backend status.');
+            } else {
+                // So'rovni sozlashda xatolik
+                alert(`Error: ${error.message}`);
+            }
+            throw error;
+        }
+    }
+
+    // ================== Product Types ==================
+    const typeForm = document.getElementById('type-form');
+    const typeIdField = document.getElementById('type-id');
+    const typeNameField = document.getElementById('type-name');
+    const typesTableBody = document.querySelector('#types-table tbody');
+
+    function resetTypeForm() {
+        typeForm.reset();
+        typeIdField.value = '';
+        typeForm.querySelector('button').textContent = 'Add Type';
+    }
+
+    async function fetchProductTypes() {
+        try {
+            const types = await apiRequest('/product-type/all');
+            typesTableBody.innerHTML = '';
+            const productTypeSelect = document.getElementById('product-type-select');
+            productTypeSelect.innerHTML = '<option value="" disabled selected>Select Type</option>';
+
+            types.forEach(type => {
+                typesTableBody.innerHTML += `
+                    <tr>
+                        <td>${type.id}</td>
+                        <td>${type.name}</td>
+                        <td class="actions">
+                            <button class="btn-edit" onclick="editType(${type.id}, '${type.name}')">Edit</button>
+                            <button class="btn-delete" onclick="deleteType(${type.id})">Delete</button>
+                        </td>
+                    </tr>`;
+                productTypeSelect.innerHTML += `<option value="${type.id}">${type.name}</option>`;
+            });
+        } catch (error) { /* error handled in apiRequest */ }
+    }
+
+    typeForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = typeIdField.value;
+        const name = typeNameField.value;
+
+        const isUpdate = !!id;
+        const method = isUpdate ? 'PUT' : 'POST';
+        const endpoint = isUpdate ? `/product-type/${id}` : '/product-type';
+        const body = isUpdate ? { id: parseInt(id), name } : { name };
+
+        try {
+            await apiRequest(endpoint, method, body);
+            resetTypeForm();
+            await fetchProductTypes();
+        } catch (error) { /* error handled in apiRequest */ }
+    });
+
+    function editType(id, name) {
+        typeIdField.value = id;
+        typeNameField.value = name;
+        typeForm.querySelector('button').textContent = 'Update Type';
+        window.scrollTo(0, typeForm.offsetTop);
+    }
+
+    async function deleteType(id) {
+        if (confirm(`Are you sure you want to delete product type ${id}?`)) {
+            try {
+                await apiRequest(`/product-type/${id}`, 'DELETE');
+                await fetchProductTypes();
+            } catch (error) { /* error handled in apiRequest */ }
+        }
+    }
+
+    // ================== Product Statuses ==================
+    const statusForm = document.getElementById('status-form');
+    const statusIdField = document.getElementById('status-id');
+    const statusNameField = document.getElementById('status-name');
+    const statusesTableBody = document.querySelector('#statuses-table tbody');
+
+    function resetStatusForm() {
+        statusForm.reset();
+        statusIdField.value = '';
+        statusForm.querySelector('button').textContent = 'Add Status';
+    }
+
+    async function fetchProductStatuses() {
+        try {
+            const statuses = await apiRequest('/product-status/all');
+            statusesTableBody.innerHTML = '';
+            const productStatusSelect = document.getElementById('product-status-select');
+            productStatusSelect.innerHTML = '<option value="" disabled selected>Select Status</option>';
+
+            statuses.forEach(status => {
+                statusesTableBody.innerHTML += `
+                    <tr>
+                        <td>${status.id}</td>
+                        <td>${status.name}</td>
+                        <td class="actions">
+                            <button class="btn-edit" onclick="editStatus(${status.id}, '${status.name}')">Edit</button>
+                            <button class="btn-delete" onclick="deleteStatus(${status.id})">Delete</button>
+                        </td>
+                    </tr>`;
+                productStatusSelect.innerHTML += `<option value="${status.id}">${status.name}</option>`;
+            });
+        } catch (error) { /* error handled in apiRequest */ }
+    }
+
+    statusForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = statusIdField.value;
+        const name = statusNameField.value;
+
+        const isUpdate = !!id;
+        const method = isUpdate ? 'PUT' : 'POST';
+        const endpoint = isUpdate ? `/product-status/${id}` : '/product-status';
+        const body = isUpdate ? { id: parseInt(id), name } : { name };
+
+        try {
+            await apiRequest(endpoint, method, body);
+            resetStatusForm();
+            await fetchProductStatuses();
+        } catch (error) { /* error handled in apiRequest */ }
+    });
+
+    function editStatus(id, name) {
+        statusIdField.value = id;
+        statusNameField.value = name;
+        statusForm.querySelector('button').textContent = 'Update Status';
+        window.scrollTo(0, statusForm.offsetTop);
+    }
+
+    async function deleteStatus(id) {
+        if (confirm(`Are you sure you want to delete product status ${id}?`)) {
+            try {
+                await apiRequest(`/product-status/${id}`, 'DELETE');
+                await fetchProductStatuses();
+            } catch (error) { /* error handled in apiRequest */ }
+        }
+    }
+
+    // ================== Products ==================
+    const productForm = document.getElementById('product-form');
+    const productIdField = document.getElementById('product-id');
+    const productsTableBody = document.querySelector('#products-table tbody');
+
+    function resetProductForm() {
+        productForm.reset();
+        productIdField.value = '';
+        productForm.querySelector('button').textContent = 'Add Product';
+    }
+
+    async function fetchProducts() {
+        try {
+            const products = await apiRequest('/product/all');
+            productsTableBody.innerHTML = '';
+            products.forEach(p => {
+                productsTableBody.innerHTML += `
+                    <tr>
+                        <td>${p.id}</td>
+                        <td>${p.name}</td>
+                        <td>${p.price}</td>
+                        <td>${p.status ? p.status.name : 'N/A'}</td>
+                        <td>${p.type ? p.type.name : 'N/A'}</td>
+                        <td class="actions">
+                            <button class="btn-edit" onclick="editProduct(${p.id})">Edit</button>
+                            <button class="btn-delete" onclick="deleteProduct(${p.id})">Delete</button>
+                        </td>
+                    </tr>`;
+            });
+        } catch (error) { /* error handled in apiRequest */ }
+    }
+
+    productForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = productIdField.value;
+        const isUpdate = !!id;
+
+        const productData = {
+            name: document.getElementById('product-name').value,
+            price: parseFloat(document.getElementById('product-price').value),
+            status: { id: parseInt(document.getElementById('product-status-select').value) },
+            type: { id: parseInt(document.getElementById('product-type-select').value) }
+        };
+
+        if (isUpdate) {
+            productData.id = parseInt(id);
+        }
+
+        const method = isUpdate ? 'PUT' : 'POST';
+        const endpoint = isUpdate ? `/product/${id}` : '/product';
+
+        try {
+            await apiRequest(endpoint, method, productData);
+            resetProductForm();
+            await fetchProducts();
+        } catch (error) { /* error handled in apiRequest */ }
+    });
+
+    async function editProduct(id) {
+        try {
+            const products = await apiRequest('/product/all');
+            const product = products.find(p => p.id === id);
+
+            if(product) {
+                productIdField.value = product.id;
+                document.getElementById('product-name').value = product.name;
+                document.getElementById('product-price').value = product.price;
+                document.getElementById('product-status-select').value = product.status.id;
+                document.getElementById('product-type-select').value = product.type.id;
+                productForm.querySelector('button').textContent = 'Update Product';
+                window.scrollTo(0, productForm.offsetTop);
+            }
+        } catch(e) {}
+    }
+
+    async function deleteProduct(id) {
+        if (confirm(`Are you sure you want to delete product ${id}?`)) {
+            try {
+                await apiRequest(`/product/${id}`, 'DELETE');
+                await fetchProducts();
+            } catch (error) { /* error handled in apiRequest */ }
+        }
+    }
+
+    // ================== Initial Load ==================
+    async function initialize() {
+        // Avval status va type'larni yuklab olamiz
+        await Promise.all([
+            fetchProductTypes(),
+            fetchProductStatuses()
+        ]);
+        // Keyin mahsulotlarni yuklaymiz
+        await fetchProducts();
+    }
+
+    document.addEventListener('DOMContentLoaded', initialize);
+
+</script>
+</body>
+</html>
